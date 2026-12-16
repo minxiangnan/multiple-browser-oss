@@ -1,0 +1,11 @@
+node_modules/
+out/
+release/
+test-results/
+tests/artifacts/
+dist/
+.tmp-*/
+*.log
+.codex/
+.claude/
+.mcp.json

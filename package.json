@@ -1,0 +1,87 @@
+{
+  "name": "multiple-browser",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Company-internal Chrome-like multi-container browser built with Electron.",
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run package:dir && playwright test",
+    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "package:mac": "npm run build && electron-builder --mac dmg zip --publish never",
+    "package:dir": "npm run build && electron-builder --dir --publish never",
+    "verify:mac": "bash scripts/verify-macos.sh",
+    "verify:win": "npm test && npm run package:win && npm run release:verify && playwright test",
+    "release:verify": "node scripts/verify-release.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@types/ssh2": "1.15.6",
+    "@vitejs/plugin-react": "5.2.0",
+    "electron": "43.0.0",
+    "electron-builder": "26.15.3",
+    "electron-vite": "5.0.0",
+    "lucide-react": "1.23.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "typescript": "6.0.3",
+    "vite": "7.3.6",
+    "vitest": "4.1.9"
+  },
+  "build": {
+    "afterAllArtifactBuild": "./scripts/release-checksums.cjs",
+    "appId": "com.company.multibrowser",
+    "productName": "Multi Browser",
+    "publish": {
+      "provider": "github",
+      "owner": "minxiangnan",
+      "repo": "multiple-browser-oss"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "win": {
+      "artifactName": "Multi-Browser-Setup-${version}.${ext}",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "deleteAppDataOnUninstall": false,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "minimumSystemVersion": "14.0",
+      "extendInfo": {
+        "NSCameraUsageDescription": "允许浏览器中的网站使用摄像头进行视频通话或设备测试。",
+        "NSMicrophoneUsageDescription": "允许浏览器中的网站使用麦克风进行语音通话或设备测试。"
+      },
+      "category": "public.app-category.developer-tools",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "socks": "2.8.11",
+    "ssh2": "1.17.0"
+  }
+}

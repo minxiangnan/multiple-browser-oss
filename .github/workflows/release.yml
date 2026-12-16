@@ -1,0 +1,51 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validate stable release tag
+        if: github.event_name == 'push'
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw 'Tag must match the stable package version'
+          }
+      - run: npm ci
+      - run: npm test
+      - run: npm run package:win -- --config.npmRebuild=false
+      - run: npm run release:verify
+      - run: npx playwright test app-update --reporter=list
+      - name: Publish installer and update metadata
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $installer = "release/Multi-Browser-Setup-$version.exe"
+          gh release create $env:GITHUB_REF_NAME --verify-tag --generate-notes --title "Multi Browser $version" $installer "$installer.blockmap" release/latest.yml
+      - name: Install lower-version test build on disposable runner
+        run: |
+          npx electron-builder --win nsis --x64 --publish never --config.npmRebuild=false --config.extraMetadata.version=1.0.0 --config.directories.output=baseline
+          if ($LASTEXITCODE) { throw 'Baseline build failed' }
+          $installer = Get-ChildItem baseline -Filter '*.exe' | Select-Object -First 1
+          $installPath = Join-Path $env:RUNNER_TEMP 'UpgradeTest'
+          $process = Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath $installer.FullName -ArgumentList '/S',('/D=' + $installPath)
+          if ($process.ExitCode) { throw 'Baseline install failed' }
+          "MB_COMPILED_APP_EXE_PATH=$installPath/Multi Browser.exe" >> $env:GITHUB_ENV
+      - name: Verify live update and both persistent partitions
+        run: |
+          $env:MB_UPGRADE_TARGET = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          npx playwright test container-isolation -g 'keeps cookies' --reporter=list
