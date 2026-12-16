@@ -43,9 +43,9 @@ npm run verify:win
 
 ### GitHub Releases 更新
 
-首次从 1.0.0 升级时，关闭应用，运行 1.0.1 或更高版本的 Windows 安装包，选择原安装目录。目录版用户请先安装 NSIS 版。工作区打开 15 秒后自动检查正式版，此后每 6 小时检查，也可从右上角「更多 → 检查更新」手动检查。点击「更新」下载，校验通过后点击「重启更新」并确认覆盖安装。请先保存网页中的编辑内容。
+首次升级旧目录版时，先保存网页内容，完全退出应用，将 Multi-Browser-Portable-<version>-x64.zip 全部解压覆盖原程序目录，再运行 Multi Browser.exe。安装版用户请运行 Setup 安装包。两种版本均沿用当前 Windows 用户的应用数据和容器分区。网站的登录有效期和缓存策略仍然生效。
 
-公开版使用 [GitHub Releases](https://github.com/minxiangnan/multiple-browser-oss/releases/latest) 检查更新，首次切换到公开版请下载并运行安装包。安装前请退出应用并保存工作。
+工作区打开 15 秒后自动检查 [GitHub Releases](https://github.com/minxiangnan/multiple-browser-oss/releases/latest)，此后每 6 小时检查，也可以从「更多 → 检查更新」手动检查。点击「更新」下载，校验通过后点击「重启更新」。免安装版需要程序目录可写，替换失败时会尝试恢复旧文件。运行 npm run package:portable 可在 Windows x64 上生成免安装 ZIP 和 portable.yml。
 
 发布时同步更新 package.json 与 package-lock.json 的版本并提交，向 GitHub 推送对应的正式版标签（例如 `v1.0.2`）。Windows release 工作流会测试、打包并创建包含安装包、同名 .blockmap 和 latest.yml 的正式 Release。macOS 自动更新另需同一开发者签名的应用、ZIP 和 latest-mac.yml。
 

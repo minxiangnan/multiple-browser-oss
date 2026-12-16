@@ -4,4 +4,5 @@ export interface UpdateStatus {
   version?: string;
   percent?: number;
   message?: string;
+  rollback?: boolean;
 }

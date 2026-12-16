@@ -4,19 +4,24 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Browser, Page } from '@playwright/test';
 import { startFixtureServer } from '../fixtures/server';
+import { portableFixture } from '../helpers/portableUpgrade';
 import { closeMainWindow, getCompiledAppExePath, getFreePort, killProcessTree, launchCompiledApp, waitForCdp } from '../helpers/launchApp';
 import { createTestUserDataDir, removeTestUserDataDir } from '../helpers/userData';
 
 test('keeps cookies and browser storage isolated between containers in the compiled Windows exe', async () => {
-  const target = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+  const installedTarget = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
     ? process.env.MB_UPGRADE_TARGET : undefined;
-  if (target) test.setTimeout(300_000);
   const cdpPort = await getFreePort();
   const fixturePort = await getFreePort();
   const userDataDir = createTestUserDataDir('multi-browser-isolation');
+  const portable = process.env.MB_PORTABLE_BASELINE ? await portableFixture(userDataDir, process.env.MB_PORTABLE_BASELINE) : undefined;
+  const target = portable?.version ?? installedTarget;
+  if (target) test.setTimeout(300_000);
+  const exePath = portable?.exePath ?? getCompiledAppExePath();
   const fixtureServer = await startFixtureServer({ port: fixturePort });
   let appProcess = launchCompiledApp({
-    exePath: getCompiledAppExePath(),
+    exePath,
+    extraEnv: portable ? { LOCALAPPDATA: userDataDir } : undefined,
     cdpPort,
     userDataDir,
     fixtureBaseUrl: fixtureServer.baseUrl
@@ -91,8 +96,8 @@ test('keeps cookies and browser storage isolated between containers in the compi
     expect(JSON.stringify(adminPartition)).not.toContain('admin_storage');
     expect(await readHttpCache(adminPage, 'default')).toBe('admin_user');
 
-    if (target) {
-      expect((await shell.evaluate(() => window.multiBrowser.updateStatus())).current).toBe('1.0.0');
+    if (target && !portable?.manual) {
+      expect((await shell.evaluate(() => window.multiBrowser.updateStatus())).current).toBe(portable ? '1.0.1' : '1.0.0');
       await shell.getByTitle('更多', { exact: true }).click();
       await shell.getByRole('menuitem', { name: '检查更新' }).click();
       await expect(shell.getByRole('heading', { name: '发现新版本 ' + target })).toBeVisible({ timeout: 45000 });
@@ -101,7 +106,7 @@ test('keeps cookies and browser storage isolated between containers in the compi
       await expect.poll(() => appProcess.exitCode, { timeout: 30000 }).toBe(0);
       const findRestart = () => execFileSync('pwsh', ['-NoProfile', '-Command',
         'Get-Process -Name "Multi Browser" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq [IO.Path]::GetFullPath($env:MB_COMPILED_APP_EXE_PATH) -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 -ExpandProperty Id' + '\nexit 0'
-      ], { encoding: 'utf8' }).trim();
+      ], { encoding: 'utf8', env: { ...process.env, MB_COMPILED_APP_EXE_PATH: exePath } }).trim();
       await expect.poll(findRestart, { timeout: 60000 }).toMatch(/^[0-9]+$/);
       execFileSync('taskkill', ['/PID', findRestart(), '/T', '/F']);
     } else {
@@ -114,14 +119,15 @@ test('keeps cookies and browser storage isolated between containers in the compi
       await expect.poll(() => appProcess.exitCode).toBe(0);
     }
     await browser.close();
+    if (portable?.manual) portable.overwrite();
     // Force recovery of the partition mapping before checking the original disk caches.
     if (!target) writeFileSync(join(userDataDir, 'containers.json'), '{broken');
     const restartPort = await getFreePort();
-    appProcess = launchCompiledApp({ cdpPort: restartPort, userDataDir, fixtureBaseUrl: fixtureServer.baseUrl });
+    appProcess = launchCompiledApp({ exePath, cdpPort: restartPort, userDataDir, fixtureBaseUrl: fixtureServer.baseUrl });
     await waitForCdp(restartPort, appProcess);
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${restartPort}`);
     let restored = await waitForRendererPage(browser);
-    if (target) expect((await restored.evaluate(() => window.multiBrowser.updateStatus())).current).toBe(target);
+    if (target) expect((await restored.evaluate(() => window.multiBrowser.updateStatus())).current).toBe(portable?.rollback ? '1.0.1' : target);
     await expect(restored.getByText('Multi Browser')).toBeVisible();
     await waitForTabPage(browser, `${fixtureServer.baseUrl}/whoami?slot=admin`);
     expect(browser.contexts().flatMap(ctx => ctx.pages()).some(page => page.url().includes('slot=client'))).toBe(false);
@@ -131,7 +137,7 @@ test('keeps cookies and browser storage isolated between containers in the compi
     else await expect.poll(() => appProcess.exitCode).toBe(0);
     await browser.close();
     const nextPort = await getFreePort();
-    appProcess = launchCompiledApp({ cdpPort: nextPort, userDataDir, fixtureBaseUrl: fixtureServer.baseUrl });
+    appProcess = launchCompiledApp({ exePath, cdpPort: nextPort, userDataDir, fixtureBaseUrl: fixtureServer.baseUrl });
     await waitForCdp(nextPort, appProcess);
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${nextPort}`);
     restored = await waitForRendererPage(browser);
@@ -146,6 +152,7 @@ test('keeps cookies and browser storage isolated between containers in the compi
       expect(await readHttpCache(page, 'only-if-cached')).toBe(`${user}_user`);
     }
   } finally {
+    portable?.close();
     await browser?.close().catch(() => undefined);
     await killProcessTree(appProcess);
     await fixtureServer.close();

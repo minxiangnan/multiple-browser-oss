@@ -1,6 +1,6 @@
 {
   "name": "multiple-browser",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Company-internal Chrome-like multi-container browser built with Electron.",
   "main": "out/main/index.js",
@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "npm run package:dir && playwright test",
     "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "package:portable": "npm run build && electron-builder --win dir --x64 --publish never --config.npmRebuild=false && node scripts/portable.mjs",
     "package:mac": "npm run build && electron-builder --mac dmg zip --publish never",
     "package:dir": "npm run build && electron-builder --dir --publish never",
     "verify:mac": "bash scripts/verify-macos.sh",

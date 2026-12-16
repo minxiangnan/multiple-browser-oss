@@ -27,7 +27,14 @@ jobs:
       - run: npm test
       - run: npm run package:win -- --config.npmRebuild=false
       - run: npm run release:verify
+      - run: node scripts/portable.mjs
       - run: npx playwright test app-update --reporter=list
+      - name: Verify portable ZIP upgrade and both browser partitions
+        run: |
+          npx electron-builder --win dir --x64 --publish never --config.npmRebuild=false --config.extraMetadata.version=1.0.1 --config.directories.output=portable-baseline
+          if ($LASTEXITCODE) { throw 'Portable baseline failed' }
+          $env:MB_PORTABLE_BASELINE = (Resolve-Path 'portable-baseline/win-unpacked').Path
+          npx playwright test container-isolation -g 'keeps cookies' --reporter=list
       - name: Publish installer and update metadata
         if: github.event_name == 'push'
         env:
@@ -35,7 +42,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $installer = "release/Multi-Browser-Setup-$version.exe"
-          gh release create $env:GITHUB_REF_NAME --verify-tag --generate-notes --title "Multi Browser $version" $installer "$installer.blockmap" release/latest.yml
+          gh release create $env:GITHUB_REF_NAME --verify-tag --generate-notes --title "Multi Browser $version" $installer "$installer.blockmap" release/latest.yml "release/Multi-Browser-Portable-$version-x64.zip" release/portable.yml
       - name: Install lower-version test build on disposable runner
         run: |
           npx electron-builder --win nsis --x64 --publish never --config.npmRebuild=false --config.extraMetadata.version=1.0.0 --config.directories.output=baseline

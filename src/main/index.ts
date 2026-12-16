@@ -205,7 +205,7 @@ function createWindow(): void {
         await partition.cookies.flushStore();
       }));
       if (window.isDestroyed()) return;
-      if (install) updates.install();
+      if (install) await updates.install();
       else {
         closeApproved = true;
         window.close();
@@ -227,7 +227,7 @@ function createWindow(): void {
   });
   closeConfirmed = false;
   window.on('close', (event) => {
-    if (closeApproved || updates.status.phase === 'installing') return;
+    if (closeApproved || (updates.status.phase === 'installing' && !flushing)) return;
     event.preventDefault();
     if (flushing) return;
     if (closeConfirmed) {

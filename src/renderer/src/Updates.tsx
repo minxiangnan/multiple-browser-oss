@@ -14,6 +14,7 @@ export function useUpdateStatus() {
 
 export function UpdateButton({ status, onOpen }: { status: UpdateStatus; onOpen: () => void }) {
   const { phase, percent, version, message } = status;
+  if (status.rollback) return <button className="releaseButton" onClick={onOpen}>更新失败</button>;
   if (phase !== 'available' && phase !== 'downloading' && phase !== 'ready') return null;
   const Icon = phase === 'ready' ? RotateCw : ArrowUpCircle;
   const label = phase === 'ready' ? '重启更新' : phase === 'downloading' ? '下载中 ' + percent + '%'
