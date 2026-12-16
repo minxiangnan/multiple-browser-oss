@@ -102,7 +102,10 @@ test('keeps cookies and browser storage isolated between containers in the compi
       await shell.getByRole('menuitem', { name: '检查更新' }).click();
       await expect(shell.getByRole('heading', { name: '发现新版本 ' + target })).toBeVisible({ timeout: 45000 });
       await shell.getByRole('dialog').getByRole('button', { name: '更新', exact: true }).click();
-      await shell.getByRole('dialog').getByRole('button', { name: '重启更新' }).click({ timeout: 120000 });
+      const restart = shell.getByRole('dialog').getByRole('button', { name: '重启更新' });
+      await expect(restart).toBeVisible({ timeout: 180000 });
+      await portable?.verifyDownload();
+      await restart.click();
       await expect.poll(() => appProcess.exitCode, { timeout: 30000 }).toBe(0);
       const findRestart = () => execFileSync('pwsh', ['-NoProfile', '-Command',
         'Get-Process -Name "Multi Browser" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq [IO.Path]::GetFullPath($env:MB_COMPILED_APP_EXE_PATH) -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 -ExpandProperty Id' + '\nexit 0'

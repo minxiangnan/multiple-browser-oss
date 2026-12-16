@@ -2,6 +2,7 @@ import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { getFreePort } from './launchApp';
 
@@ -15,8 +16,11 @@ export async function portableFixture(root: string, baseline: string) {
   const exePath = join(directory, 'Multi Browser.exe');
   const manual = process.env.MB_PORTABLE_MODE === 'manual';
   const rollback = process.env.MB_PORTABLE_MODE === 'rollback';
+  const live = process.env.MB_PORTABLE_MODE === 'github';
   if (!manual) {
-    execFileSync('tar.exe', ['-xf', zip, '-C', directory, 'resources/PortableUpdate.exe', 'resources/portable.version']);
+    const resources = ['resources/PortableUpdate.exe', 'resources/portable.version'];
+    if (live) resources.push('resources/app-update.yml');
+    execFileSync('tar.exe', ['-xf', zip, ...resources], { cwd: directory });
   }
   const lock = rollback ? spawn('powershell.exe', ['-NoProfile', '-Command',
     '$stream = [IO.File]::OpenRead($env:MB_LOCK_FILE)\n[Console]::WriteLine("locked")\n[Console]::ReadLine()\n$stream.Dispose()'
@@ -29,7 +33,7 @@ export async function portableFixture(root: string, baseline: string) {
       createReadStream(zip).pipe(response);
     } else response.writeHead(404).end();
   });
-  if (!manual) {
+  if (!manual && !live) {
     writeFileSync(join(directory, 'resources', 'app-update.yml'), JSON.stringify({
       provider: 'generic', url: 'http://127.0.0.1:' + port, updaterCacheDirName: 'test-updates'
     }));
@@ -38,7 +42,16 @@ export async function portableFixture(root: string, baseline: string) {
   }
   return {
     version, manual, rollback, exePath,
-    overwrite: () => execFileSync('tar.exe', ['-xf', zip, '-C', directory]),
+    async verifyDownload() {
+      if (!live) return;
+      const download = join(root, 'multiple-browser-portable-updater', 'pending', filename);
+      const hash = createHash('sha512');
+      for await (const chunk of createReadStream(download)) hash.update(chunk);
+      const digest = hash.digest('base64');
+      if (digest !== files[0].sha512) throw new Error('GitHub ZIP differs from the release build');
+      console.log('Verified GitHub ZIP', filename, digest);
+    },
+    overwrite: () => execFileSync('tar.exe', ['-xf', zip], { cwd: directory }),
     close: () => {
       lock?.stdin.end();
       server.close();
